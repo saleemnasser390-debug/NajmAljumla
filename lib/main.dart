@@ -36,8 +36,79 @@ const _bridgeJs = r'''
 const _afterLoadJs = r'''
 (function () {
   const s = document.createElement('style');
-  s.textContent = '#install-banner{display:none!important}';
+  s.textContent = '#install-banner{display:none!important}' +
+    '*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
+    'input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}' +
+    'html,body{overscroll-behavior:none}';
   document.head.appendChild(s);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('button,a,.nav-btn')) {
+      window.flutter_inappwebview.callHandler('haptic');
+    }
+  }, true);
+})();
+(function () {
+  if (window.__winInit || typeof window.openSection !== 'function') return;
+  window.__winInit = true;
+  const orig = window.openSection;
+  const nav = document.getElementById('main-nav');
+  const st = document.createElement('style');
+  st.textContent =
+    'header{position:relative!important}' +
+    '#main-nav.home{display:grid!important;grid-template-columns:repeat(2,1fr);gap:10px;overflow:visible!important;margin-top:12px}' +
+    '#main-nav.home .nav-btn{flex-direction:column;justify-content:center;padding:16px 6px!important;font-size:13px!important;border-radius:18px!important;white-space:normal!important;text-align:center;border:1px solid rgba(212,175,55,.25)!important}' +
+    '#main-nav.home .nav-btn i{font-size:24px;display:block;margin-bottom:4px;color:#f3d06b}' +
+    '#main-nav .nav-btn[data-tab="dashboard"]{display:none!important}' +
+    '#win-bar{display:none;position:fixed;top:0;left:0;right:0;height:52px;z-index:45;align-items:center;gap:10px;padding:0 10px;background:#090a0d;border-bottom:1px solid rgba(212,175,55,.3)}' +
+    '#win-back{width:40px;height:40px;border-radius:14px;background:rgba(212,175,55,.15);color:#f3d06b;font-size:16px;display:flex;align-items:center;justify-content:center}' +
+    '#win-ico{color:#f3d06b;font-size:16px}' +
+    '#win-title{font-weight:800;font-size:15px;color:#f3d06b}' +
+    'body.win-open #win-bar{display:flex}' +
+    'body.win-open{padding-top:52px}' +
+    'body.win-open header,body.win-open #install-banner{display:none!important}' +
+    'body.win-open .app-section:not(.hidden){animation:winIn .22s ease-out}' +
+    '@keyframes winIn{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}';
+  document.head.appendChild(st);
+  const bar = document.createElement('div');
+  bar.id = 'win-bar';
+  bar.innerHTML = '<button id="win-back"><i class="fa-solid fa-arrow-right"></i></button><i id="win-ico"></i><span id="win-title"></span>';
+  document.body.appendChild(bar);
+  const stack = [];
+  function ui() {
+    const open = stack.length > 0;
+    document.body.classList.toggle('win-open', open);
+    if (nav) nav.classList.toggle('home', !open);
+    if (open) {
+      const tab = stack[stack.length - 1];
+      const b = document.querySelector('.nav-btn[data-tab="' + tab + '"]');
+      document.getElementById('win-title').textContent = b ? b.textContent.trim() : tab;
+      const ic = b && b.querySelector('i');
+      document.getElementById('win-ico').className = ic ? ic.className : '';
+    }
+    window.scrollTo(0, 0);
+  }
+  window.openSection = function (tab) {
+    if (tab === 'dashboard') { stack.length = 0; orig('dashboard'); ui(); return; }
+    if (stack[stack.length - 1] !== tab) stack.push(tab);
+    orig(tab);
+    ui();
+  };
+  window.__najmBack = function () {
+    const pm = document.getElementById('print-modal');
+    if (pm && !pm.classList.contains('hidden') && typeof closePrintModal === 'function') {
+      closePrintModal();
+      return true;
+    }
+    if (stack.length) {
+      stack.pop();
+      orig(stack.length ? stack[stack.length - 1] : 'dashboard');
+      ui();
+      return true;
+    }
+    return false;
+  };
+  document.getElementById('win-back').onclick = function () { window.__najmBack(); };
+  ui();
 })();
 ''';
 
@@ -217,6 +288,10 @@ class _HomeState extends State<Home> {
             supportZoom: false,
             transparentBackground: true,
             useHybridComposition: true,
+            disableContextMenu: true,
+            overScrollMode: OverScrollMode.NEVER,
+            verticalScrollBarEnabled: false,
+            horizontalScrollBarEnabled: false,
           ),
           onWebViewCreated: (c) {
             _ctl = c;
@@ -227,6 +302,10 @@ class _HomeState extends State<Home> {
             c.addJavaScriptHandler(
               handlerName: 'printPage',
               callback: (a) => c.printCurrentPage(),
+            );
+            c.addJavaScriptHandler(
+              handlerName: 'haptic',
+              callback: (a) => HapticFeedback.selectionClick(),
             );
             c.addJavaScriptHandler(
               handlerName: 'saveFile',
@@ -289,11 +368,12 @@ class _HomeState extends State<Home> {
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final c = _ctl;
-        if (c != null && await c.canGoBack()) {
-          await c.goBack();
-        } else {
-          SystemNavigator.pop();
+        if (c != null) {
+          final closed = await c.evaluateJavascript(
+              source: 'window.__najmBack ? window.__najmBack() : false');
+          if (closed == true) return;
         }
+        SystemNavigator.pop();
       },
       child: Scaffold(body: SafeArea(child: _body())),
     );
