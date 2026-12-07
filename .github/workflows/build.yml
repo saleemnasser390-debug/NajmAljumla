@@ -35,9 +35,17 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Generate launcher icons and dark splash
+        run: |
+          dart run flutter_launcher_icons
+          for f in $(find android/app/src/main/res -name launch_background.xml); do
+            sed -i 's#@android:color/white#\#090A0D#g' "$f"
+          done
+
       - run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
         with:
           name: najm-aljumla-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          
