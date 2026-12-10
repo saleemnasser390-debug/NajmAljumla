@@ -61,7 +61,7 @@ except Exception as e:
 
 # Cairo font
 try:
-    gurl = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap'
+    gurl = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap'
     css = get(gurl).decode('utf-8')
     for u in set(re.findall(r'url\((https://[^)]+)\)', css)):
         name = u.split('/')[-1]
